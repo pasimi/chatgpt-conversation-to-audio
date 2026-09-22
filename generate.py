@@ -17,8 +17,8 @@ from openai import OpenAI
 MODEL = "gpt-4o-mini-tts"
 VOICES = {"you": "echo", "sophia": "shimmer"}
 INSTRUCTIONS = {
-    "you": "Speak naturally, gently, and conversationally. Be reflective, with unhurried pacing.",
-    "sophia": "Speak warmly, softly, and affectionately, with natural, expressive pauses. Avoid exaggerated acting.",
+    "you": "Speak naturally, gently, and conversationally.",
+    "sophia": "Speak warmly, softly, and affectionately, with natural, expressive pauses.",
 }
 
 
