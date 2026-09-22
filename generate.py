@@ -74,14 +74,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("transcript", type=Path)
     parser.add_argument("--output", type=Path, default=None)
-    parser.add_argument("--include-actions", action="store_true", help="Read *roleplay actions* aloud")
+    parser.add_argument("--remove-actions", action="store_true", help="Skip *roleplay actions* in speech")
     parser.add_argument("--pause", type=float, default=0.6, help="Seconds between messages")
     args = parser.parse_args()
     if args.pause < 0:
         parser.error("--pause must be nonnegative")
     if not os.environ.get("OPENAI_API_KEY"):
         parser.error("Set OPENAI_API_KEY first (API billing is separate from ChatGPT).")
-    messages = [(who, clean_speech(text, args.include_actions)) for who, text in parse_messages(args.transcript.read_text(encoding="utf-8-sig"))]
+    messages = [(who, clean_speech(text, include_actions=not args.remove_actions)) for who, text in parse_messages(args.transcript.read_text(encoding="utf-8-sig"))]
     messages = [(who, text) for who, text in messages if text]
     if not messages:
         parser.error("No Prompt/Response messages found in this export.")
