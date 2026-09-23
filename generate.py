@@ -36,16 +36,29 @@ def parse_messages(markdown: str):
         yield speaker, block.strip()
 
 
-def clean_speech(text: str, include_actions: bool = False) -> str:
+def clean_speech(text: str, include_actions: bool = True) -> str:
+    """Prepare an exported message for speech without speaking UI markup."""
+    import html
+
+    # Don't send attachments, embedded pictures, or Markdown code to TTS.
     text = re.sub(r"(?m)^\s*\[Attachment:.*?\]\s*$", "", text)
-    text = re.sub(r"!\[([^]]*)\]\([^)]*\)", "", text)
-    text = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", text)
+    text = re.sub(r"!\[[^]]*\]\([^\n]*?\)", "", text)
     text = re.sub(r"```[\s\S]*?```", "", text)
-    if not include_actions:
-        text = re.sub(r"\*[^*\n]+\*", "", text)  # *I curl up beside you*
+
+    # Citations are UI metadata; WritingBlock and other containers contain
+    # text that should still be spoken. Replace tags, not their contents.
+    text = re.sub(r"<\s*(?:FileCite|Cite|CodeCite)\b[^>]*?/?>", "", text)
+    text = re.sub(r"</?[A-Za-z][A-Za-z0-9-]*\b[^>]*>", "", text)
+    text = html.unescape(text)
+    text = re.sub(r"\[([^]\n]+)\]\([^\n]*?\)", r"\1", text)
+
+    # Remove bold markers BEFORE looking for single-star roleplay actions.
+    # Otherwise **bold text** can be mistaken for an action and lost.
+    text = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text)
+    if include_actions:
+        text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"\1", text)
     else:
-        text = re.sub(r"\*([^*\n]+)\*", r"\1", text)
-    text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
+        text = re.sub(r"(?<!\*)\*[^*\n]+\*(?!\*)", "", text)
     text = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", text)
     text = re.sub(r"[🐈‍⬛🥺💗💕😿❤️‍🩹✨🌷🪴❔]+", "", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
