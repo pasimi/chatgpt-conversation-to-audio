@@ -15,10 +15,10 @@ from pathlib import Path
 from openai import OpenAI
 
 MODEL = "gpt-4o-mini-tts"
-VOICES = {"you": "echo", "sophia": "shimmer"}
+VOICES = {"you": "echo", "sophie": "shimmer"}
 INSTRUCTIONS = {
     "you": "Speak naturally, gently, and conversationally.",
-    "sophia": "Speak warmly, softly, and affectionately, with natural, expressive pauses.",
+    "sophie": "Speak warmly, softly, and affectionately, with natural, expressive pauses.",
 }
 
 
@@ -32,7 +32,7 @@ def parse_messages(markdown: str):
         # Remove footer on the final message if present.
         block = re.split(r"(?m)^---\s*$", block, maxsplit=1)[0]
         block = re.sub(r"^\s*\d{2}/\d{2}/\d{4},\s*\d{2}:\d{2}:\d{2}\s*", "", block, count=1)
-        speaker = "you" if match.group(1) == "Prompt" else "sophia"
+        speaker = "you" if match.group(1) == "Prompt" else "sophie"
         yield speaker, block.strip()
 
 
