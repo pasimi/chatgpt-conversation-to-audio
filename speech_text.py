@@ -10,10 +10,16 @@ MARKDOWN = MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethr
 URL = re.compile(r"""\b(?:https?://|www\.)[^\s<>"']*[^\s<>"'.,!?;:)\]}]""", re.IGNORECASE)
 
 
-def prepare_speech(text: str) -> str:
+def prepare_speech(text: str) -> list[tuple[bool, str]]:
+    sections = []
     parts = []
+    starts_with_heading = False
     for token in MARKDOWN.parse(text.lstrip("\ufeff")):
-        if token.type == "inline":
+        if token.type == "heading_open":
+            sections.append((starts_with_heading, _clean_speech("".join(parts))))
+            parts.clear()
+            starts_with_heading = True
+        elif token.type == "inline":
             for child in token.children or ():
                 if child.type in {"text", "code_inline", "image"}:
                     parts.append(child.content)
@@ -26,7 +32,12 @@ def prepare_speech(text: str) -> str:
         elif token.type in {"th_close", "td_close"}:
             parts.append(". ")
 
-    spoken = URL.sub("", "".join(parts))
+    sections.append((starts_with_heading, _clean_speech("".join(parts))))
+    return [(heading, spoken) for heading, spoken in sections if spoken]
+
+
+def _clean_speech(text: str) -> str:
+    spoken = URL.sub("", text)
     spoken = emoji.replace_emoji(spoken, replace=" ")
     spoken = re.sub(r"[^\S\n]+", " ", spoken)
     spoken = re.sub(r" *\n *", "\n", spoken)

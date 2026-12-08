@@ -93,25 +93,36 @@ def main():
                 self.send_text(400, "Enter 1 to 50,000 characters and choose a supported voice and speed.")
                 return
 
-            text = prepare_speech(text)
-            if not text:
+            sections = prepare_speech(text)
+            if not sections:
                 self.send_text(422, "Piper found no spoken text after cleaning the Markdown.")
                 return
 
             with render_lock:
                 try:
                     config = SynthesisConfig(length_scale=engine.config.length_scale / speed)
-                    chunks = engine.synthesize(text, syn_config=config)
+                    chunks = (
+                        (heading and index == 0, chunk)
+                        for heading, spoken in sections
+                        for index, chunk in enumerate(engine.synthesize(spoken, syn_config=config))
+                    )
                     first = next(chunks, None)
                     if first is None:
                         self.send_text(422, "Piper found no spoken text. Try adding some words.")
                         return
+                    _, audio_format = first
+                    pause_frames = round(audio_format.sample_rate * 0.6)
+                    heading_pause = bytes(
+                        pause_frames * audio_format.sample_channels * audio_format.sample_width
+                    )
                     with io.BytesIO() as audio:
                         with wave.open(audio, "wb") as output:
-                            output.setnchannels(first.sample_channels)
-                            output.setsampwidth(first.sample_width)
-                            output.setframerate(first.sample_rate)
-                            for chunk in chain((first,), chunks):
+                            output.setnchannels(audio_format.sample_channels)
+                            output.setsampwidth(audio_format.sample_width)
+                            output.setframerate(audio_format.sample_rate)
+                            for pause_before, chunk in chain((first,), chunks):
+                                if pause_before:
+                                    output.writeframes(heading_pause)
                                 output.writeframes(chunk.audio_int16_bytes)
                         wav = audio.getvalue()
                 except Exception:
