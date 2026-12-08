@@ -30,6 +30,16 @@
     .result h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
     audio { display: block; width: 100%; margin-bottom: 1rem; }
     .download { display: inline-block; text-decoration: none; }
+    @media (prefers-color-scheme: dark) {
+      :root { color-scheme: dark; color: #f1edf7; background: #17151e; }
+      form, .result { background: #211e2b; border-color: #474152; }
+      textarea, select { background: #17151e; border-color: #746b82; }
+      textarea::placeholder { color: #b4aabd; opacity: 1; }
+      input[type="range"] { accent-color: #c4b5fd; }
+      button, .download { background: #c4b5fd; color: #231b3d; }
+      :focus-visible { outline-color: #c4b5fd; }
+      .status[data-error] { color: #ffadb4; }
+    }
     @media (max-width: 32rem) { .settings { grid-template-columns: 1fr; } }
   </style>
 </head>
