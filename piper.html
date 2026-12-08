@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kokoro text to speech</title>
+  <title>Piper text to speech</title>
   <style>
     :root { color-scheme: light; font-family: "Segoe UI", sans-serif; color: #222535; background: #f3f1ec; }
     * { box-sizing: border-box; }
@@ -35,7 +35,7 @@
 </head>
 <body>
   <main>
-    <h1>Kokoro text to speech</h1>
+    <h1>Piper text to speech</h1>
     <form id="speech-form">
       <label for="text">Text to read aloud</label>
       <textarea id="text" name="text" placeholder="Paste your text here…" maxlength="50000" required></textarea>
@@ -43,10 +43,8 @@
         <div>
           <label for="voice">Voice</label>
           <select id="voice" name="voice">
-            <option value="bf_emma">Emma · British English</option>
-            <option value="bm_daniel">Daniel · British English</option>
-            <option value="af_heart">Heart · American English</option>
-            <option value="am_echo">Echo · American English</option>
+            <option value="en_GB-alba-medium">Alba · British English</option>
+            <option value="en_US-lessac-medium">Lessac · American English</option>
           </select>
         </div>
         <div>
@@ -61,7 +59,7 @@
     <section class="result" id="result" aria-labelledby="result-title" hidden>
       <h2 id="result-title">Generated audio</h2>
       <audio controls aria-label="Generated speech"></audio>
-      <a class="download" download="kokoro.wav">Download WAV</a>
+      <a class="download" download="piper.wav">Download WAV</a>
     </section>
   </main>
   <script>
@@ -111,7 +109,7 @@
       } catch (error) {
         status.setAttribute("data-error", "");
         status.textContent = error instanceof TypeError
-          ? "Could not reach Kokoro. Check that the local server is running."
+          ? "Could not reach Piper. Check that the local server is running."
           : error.message;
       } finally {
         button.disabled = false;

@@ -1,20 +1,17 @@
 # ChatGPT conversation to audio
 
-## Read pasted text with Kokoro
+## Read pasted text with Piper
 
-The local Kokoro page turns pasted English text into a WAV file. Choose a voice and speech speed, select **Generate audio**, then play the result or download it. Speech generation runs on your computer.
+Double-click [Start Piper.bat](Start%20Piper.bat) to open the local page in your default browser. Paste English text, choose Alba or Lessac and a speech speed, then select **Generate audio** to play or download a WAV. Piper generates speech on your CPU using the downloaded voice models. Keep the launcher window open and press Ctrl+C to stop it.
 
-On Windows, double-click [Start Kokoro.bat](Start%20Kokoro.bat) to reuse the existing Kokoro installation and open the page in your default browser. Keep the launcher window open while using the page and press Ctrl+C to stop it.
-
-You can also start it from PowerShell.
+On a fresh checkout, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these one-time setup commands from this folder in PowerShell.
 
 ```powershell
-& "C:\Repositories\tts\.venv\Scripts\python.exe" kokoro_app.py --models "C:\Repositories\tts\models"
+uv venv --python 3.12 .piper-venv
+uv pip install --python .piper-venv/Scripts/python.exe "piper-tts==1.9.0"
+New-Item -ItemType Directory -Force .piper-voices
+& .\.piper-venv\Scripts\python.exe -B -m piper_tts.download_voices --data-dir .piper-voices en_GB-alba-medium en_US-lessac-medium
 ```
-
-Open [the local Kokoro page](http://127.0.0.1:8765/) once the terminal says it is ready. Keep the terminal open while using the page and press Ctrl+C to stop it.
-
-For a separate setup, install `kokoro-onnx` and `soundfile` in a Python environment and run `python kokoro_app.py --models "path\to\models"` from that environment. The folder needs `kokoro-v1.0.onnx` and `voices-v1.0.bin`.
 
 ## Convert an exported ChatGPT conversation
 

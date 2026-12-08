@@ -1,40 +1,43 @@
-"""Serve the local Kokoro text-to-speech page."""
+"""Serve the local Piper text-to-speech page."""
 
 import argparse
 import io
 import json
 import logging
+import wave
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import chain
 from pathlib import Path
 from threading import Lock
 
 
 MAX_TEXT = 50_000
-VOICES = {"bf_emma": "en-gb", "bm_daniel": "en-gb", "af_heart": "en-us", "am_echo": "en-us"}
+VOICES = ("en_GB-alba-medium", "en_US-lessac-medium")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--models", type=Path, required=True, help="Directory with the Kokoro model and voices")
+    parser.add_argument("--models", type=Path, default=Path(__file__).with_name(".piper-voices"),
+                        help="Directory with the Piper voice models and configs")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--open-browser", action="store_true", help="Open the page in the default browser")
     args = parser.parse_args()
 
-    model_path = args.models / "kokoro-v1.0.onnx"
-    voices_path = args.models / "voices-v1.0.bin"
-    for path in (model_path, voices_path):
-        if not path.is_file():
-            parser.error(f"Missing model file: {path}")
-
     try:
-        import soundfile
-        from kokoro_onnx import Kokoro
+        from piper_tts import PiperVoice, SynthesisConfig
     except ModuleNotFoundError as exc:
-        parser.error(f"Missing dependency: {exc.name}. Use the Kokoro project's Python environment.")
+        parser.error(f"Missing dependency: {exc.name}. See README.md for Piper setup.")
 
-    page = Path(__file__).with_name("kokoro.html").read_bytes()
-    kokoro = Kokoro(str(model_path), str(voices_path))
+    voices = {}
+    for name in VOICES:
+        model = args.models / f"{name}.onnx"
+        for path in (model, model.with_suffix(".onnx.json")):
+            if not path.is_file():
+                parser.error(f"Missing Piper voice file: {path}. See README.md for setup.")
+        voices[name] = PiperVoice.load(model)
+
+    page = Path(__file__).with_name("piper.html").read_bytes()
     render_lock = Lock()
 
     class Handler(BaseHTTPRequestHandler):
@@ -82,7 +85,7 @@ def main():
                 text = payload["text"].strip()
                 voice = payload["voice"]
                 speed = float(payload["speed"])
-                lang = VOICES[voice]
+                engine = voices[voice]
                 if not text or len(text) > MAX_TEXT or not 0.5 <= speed <= 2:
                     raise ValueError
             except (AttributeError, KeyError, TypeError, ValueError):
@@ -91,22 +94,29 @@ def main():
 
             with render_lock:
                 try:
-                    samples, rate = kokoro.create(text, voice=voice, speed=speed, lang=lang)
-                    if not len(samples):
-                        self.send_text(422, "Kokoro found no spoken text. Try adding some words.")
+                    config = SynthesisConfig(length_scale=engine.config.length_scale / speed)
+                    chunks = engine.synthesize(text, syn_config=config)
+                    first = next(chunks, None)
+                    if first is None:
+                        self.send_text(422, "Piper found no spoken text. Try adding some words.")
                         return
                     with io.BytesIO() as audio:
-                        soundfile.write(audio, samples, rate, format="WAV")
+                        with wave.open(audio, "wb") as output:
+                            output.setnchannels(first.sample_channels)
+                            output.setsampwidth(first.sample_width)
+                            output.setframerate(first.sample_rate)
+                            for chunk in chain((first,), chunks):
+                                output.writeframes(chunk.audio_int16_bytes)
                         wav = audio.getvalue()
                 except Exception:
-                    logging.exception("Kokoro synthesis failed")
-                    self.send_text(500, "Kokoro could not generate audio. See the terminal for details.")
+                    logging.exception("Piper synthesis failed")
+                    self.send_text(500, "Piper could not generate audio. See the terminal for details.")
                     return
             self.send_body(200, "audio/wav", wav)
 
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
-        print(f"Kokoro is ready at {url}", flush=True)
+        print(f"Piper is ready at {url}", flush=True)
         if args.open_browser and not webbrowser.open(url):
             print(f"Open {url} in your browser.", flush=True)
         try:
