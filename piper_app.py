@@ -13,7 +13,7 @@ from threading import Lock
 
 
 MAX_TEXT = 50_000
-VOICES = ("en_GB-alba-medium", "en_US-lessac-medium")
+VOICES = ("en_US-hfc_female-medium", "en_US-amy-medium")
 
 
 def main():

@@ -2,7 +2,7 @@
 
 ## Read pasted text with Piper
 
-Double-click [Start Piper.bat](Start%20Piper.bat) to open the local page in your default browser. Paste English text, choose Alba or Lessac and a speech speed, then select **Generate audio** to play or download a WAV. Piper generates speech on your CPU using the downloaded voice models. Keep the launcher window open and press Ctrl+C to stop it.
+Double-click [Start Piper.bat](Start%20Piper.bat) to open the local page in your default browser. Paste English text, choose HFC Female (the default) or Amy, set a speech speed, then select **Generate audio** to play or download a WAV. Piper generates speech on your CPU using the downloaded voice models. Keep the launcher window open and press Ctrl+C to stop it.
 
 You can paste Markdown directly. Piper reads headings, list items, table cells, and link labels as text. It skips formatting markers, web addresses, and emojis.
 
@@ -12,7 +12,7 @@ On a fresh checkout, install [uv](https://docs.astral.sh/uv/getting-started/inst
 uv venv --python 3.12 .piper-venv
 uv pip install --python .piper-venv/Scripts/python.exe -r piper-requirements.txt
 New-Item -ItemType Directory -Force .piper-voices
-& .\.piper-venv\Scripts\python.exe -B -m piper_tts.download_voices --data-dir .piper-voices en_GB-alba-medium en_US-lessac-medium
+& .\.piper-venv\Scripts\python.exe -B -m piper_tts.download_voices --data-dir .piper-voices en_US-hfc_female-medium en_US-amy-medium
 ```
 
 ## Convert an exported ChatGPT conversation
