@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kokoro text to speech</title>
+  <style>
+    :root { color-scheme: light; font-family: "Segoe UI", sans-serif; color: #222535; background: #f3f1ec; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(100% - 2rem, 52rem); margin: clamp(2rem, 9vh, 6rem) auto; }
+    h1 { font: 400 clamp(2.4rem, 7vw, 4.25rem)/1 Georgia, serif; letter-spacing: -.045em; margin: 0 0 1.5rem; }
+    form, .result { background: #fffdfa; border: 1px solid #d9d5cd; border-radius: 1rem; padding: clamp(1rem, 4vw, 2rem); }
+    label, output { font-weight: 600; }
+    textarea, select, button { font: inherit; }
+    textarea, select { background: #fff; color: inherit; border: 1px solid #aaa6a1; border-radius: .5rem; }
+    textarea { display: block; width: 100%; min-height: 15rem; resize: vertical; margin-top: .6rem; padding: .9rem; line-height: 1.55; }
+    .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 1.25rem 0; }
+    select, input[type="range"] { display: block; width: 100%; margin: .6rem 0 0; }
+    select { padding: .5rem; }
+    input[type="range"] { accent-color: #383260; }
+    button, .download { border: 0; border-radius: .5rem; background: #383260; color: white; padding: .65rem 1rem; font-weight: 600; }
+    button:disabled { opacity: .6; cursor: wait; }
+    button, .download { cursor: pointer; }
+    :focus-visible { outline: 2px solid #594ca1; outline-offset: 3px; }
+    .status { margin: 0; }
+    .status:not(:empty) { margin-top: .9rem; }
+    .status[data-error] { color: #9a2730; }
+    .result { margin-top: 1rem; }
+    .result h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
+    audio { display: block; width: 100%; margin-bottom: 1rem; }
+    .download { display: inline-block; text-decoration: none; }
+    @media (max-width: 32rem) { .settings { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Kokoro text to speech</h1>
+    <form id="speech-form">
+      <label for="text">Text to read aloud</label>
+      <textarea id="text" name="text" placeholder="Paste your text here…" maxlength="50000" required></textarea>
+      <div class="settings">
+        <div>
+          <label for="voice">Voice</label>
+          <select id="voice" name="voice">
+            <option value="bf_emma">Emma · British English</option>
+            <option value="bm_daniel">Daniel · British English</option>
+            <option value="af_heart">Heart · American English</option>
+            <option value="am_echo">Echo · American English</option>
+          </select>
+        </div>
+        <div>
+          <label for="speed">Speech speed</label>
+          <output id="speed-value" for="speed">1.0×</output>
+          <input id="speed" name="speed" type="range" min="0.5" max="2" step="0.1" value="1">
+        </div>
+      </div>
+      <button type="submit">Generate audio</button>
+      <p class="status" id="status" role="status"></p>
+    </form>
+    <section class="result" id="result" aria-labelledby="result-title" hidden>
+      <h2 id="result-title">Generated audio</h2>
+      <audio controls aria-label="Generated speech"></audio>
+      <a class="download" download="kokoro.wav">Download WAV</a>
+    </section>
+  </main>
+  <script>
+    const form = document.querySelector("#speech-form");
+    const text = document.querySelector("#text");
+    const speed = document.querySelector("#speed");
+    const speedValue = document.querySelector("#speed-value");
+    const button = form.querySelector("button");
+    const status = document.querySelector("#status");
+    const result = document.querySelector("#result");
+    const player = result.querySelector("audio");
+    const download = result.querySelector("a");
+    let audioUrl;
+
+    speed.addEventListener("input", () => {
+      speedValue.value = `${Number(speed.value).toFixed(1)}×`;
+    });
+    text.addEventListener("input", () => text.setCustomValidity(""));
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (button.disabled) return;
+      if (!text.value.trim()) {
+        text.setCustomValidity("Paste some text to read aloud.");
+        text.reportValidity();
+        return;
+      }
+      const payload = Object.fromEntries(new FormData(form));
+      button.disabled = true;
+      status.removeAttribute("data-error");
+      status.textContent = "Generating audio…";
+      player.pause();
+      try {
+        const response = await fetch("/synthesize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!response.ok) throw new Error(await response.text());
+        const nextUrl = URL.createObjectURL(await response.blob());
+        if (audioUrl) URL.revokeObjectURL(audioUrl);
+        audioUrl = nextUrl;
+        player.src = audioUrl;
+        download.href = audioUrl;
+        result.hidden = false;
+        status.textContent = "Audio ready.";
+      } catch (error) {
+        status.setAttribute("data-error", "");
+        status.textContent = error instanceof TypeError
+          ? "Could not reach Kokoro. Check that the local server is running."
+          : error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
