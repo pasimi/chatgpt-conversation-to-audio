@@ -26,6 +26,7 @@ def main():
 
     try:
         from piper_tts import PiperVoice, SynthesisConfig
+        from speech_text import prepare_speech
     except ModuleNotFoundError as exc:
         parser.error(f"Missing dependency: {exc.name}. See README.md for Piper setup.")
 
@@ -90,6 +91,11 @@ def main():
                     raise ValueError
             except (AttributeError, KeyError, TypeError, ValueError):
                 self.send_text(400, "Enter 1 to 50,000 characters and choose a supported voice and speed.")
+                return
+
+            text = prepare_speech(text)
+            if not text:
+                self.send_text(422, "Piper found no spoken text after cleaning the Markdown.")
                 return
 
             with render_lock:
