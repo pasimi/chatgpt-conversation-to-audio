@@ -13,7 +13,12 @@ from threading import Lock
 
 
 MAX_TEXT = 50_000
-VOICES = ("en_US-hfc_female-medium", "en_US-amy-medium")
+VOICES = {
+    "en_US-hfc_female-medium": "HFC Female",
+    "en_US-amy-medium": "Amy",
+    "en_US-hfc_male-medium": "HFC Male",
+}
+OPTIONAL_VOICE = "en_US-hfc_male-medium"
 
 
 def main():
@@ -33,12 +38,22 @@ def main():
     voices = {}
     for name in VOICES:
         model = args.models / f"{name}.onnx"
-        for path in (model, model.with_suffix(".onnx.json")):
-            if not path.is_file():
-                parser.error(f"Missing Piper voice file: {path}. See README.md for setup.")
+        missing = next(
+            (path for path in (model, model.with_suffix(".onnx.json")) if not path.is_file()),
+            None,
+        )
+        if missing is not None:
+            if name == OPTIONAL_VOICE:
+                continue
+            parser.error(f"Missing Piper voice file: {missing}. See README.md for setup.")
         voices[name] = PiperVoice.load(model)
 
-    page = Path(__file__).with_name("piper.html").read_bytes()
+    options = "\n".join(
+        f'<option value="{name}">{VOICES[name]} · American English</option>'
+        for name in voices
+    )
+    page = Path(__file__).with_name("piper.html").read_text(encoding="utf-8")
+    page = page.replace("<!-- VOICE_OPTIONS -->", options).encode("utf-8")
     render_lock = Lock()
 
     class Handler(BaseHTTPRequestHandler):
