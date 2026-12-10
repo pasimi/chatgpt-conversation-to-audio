@@ -35,8 +35,7 @@ def main() -> int:
         print(f"Piper setup failed: {exc}", file=sys.stderr)
         return 1
 
-    print(r"Setup complete. In PowerShell, launch with:")
-    print(r"& .\.piper-venv\Scripts\python.exe -B piper_app.py --open-browser")
+    print("Setup complete. Run py start_piper.py or double-click Start Piper.bat.")
     return 0
 
 

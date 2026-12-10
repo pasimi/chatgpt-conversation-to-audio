@@ -9,7 +9,7 @@ Turn pasted text into a WAV or a Markdown chat export into a two-voice MP3. Pipe
 
    ```powershell
    py setup_piper.py
-   & .\.piper-venv\Scripts\python.exe -B piper_app.py --open-browser
+   py start_piper.py
    ```
 
 The first command creates a virtual environment, installs dependencies, and downloads HFC Female and HFC Male from upstream. Run the second command whenever you want to open the app. Keep the terminal open while using it and press Ctrl+C to stop it.
@@ -23,6 +23,9 @@ Install [FFmpeg](https://ffmpeg.org/download.html) and add it to PATH for conver
 - **Text to audio** opens by default. Paste text, choose a voice and speed, and select **Generate audio**. Play the result or download a WAV. Leave **Filter Markdown** on to strip formatting, links' URLs, and emoji while retaining readable text and pauses before headings.
 - **ChatGPT conversation** includes a link to [ChatGPT Exporter](https://chromewebstore.google.com/detail/chatgpt-exporter-chatgpt/ilmdofdhpnhffldihboadndccenlnfll). Export as Markdown, then upload or paste it. Keep the `## Prompt:` and `## Response:` headings. Select **Generate MP3** to hear prompts in HFC Male and responses in HFC Female. Amy is an optional prompt fallback.
 
+<details>
+<summary>Optional command-line conversion and Amy voice setup</summary>
+
 To convert an export from PowerShell, run the following from the repository root. The MP3 is saved beside the source by default. Use `--output` to change its path, `--pause` to set the gap in seconds, or `--remove-actions` to skip single-asterisk actions.
 
 ```powershell
@@ -34,6 +37,8 @@ To add Amy to the voice selector, download it and restart the app.
 ```powershell
 & .\.piper-venv\Scripts\python.exe -m piper_tts.download_voices --data-dir .piper-voices en_US-amy-medium
 ```
+
+</details>
 
 ## Licensing
 
