@@ -49,7 +49,7 @@ def main():
         if missing is not None:
             if name in OPTIONAL_VOICES:
                 continue
-            parser.error(f"Missing Piper voice file: {missing}. Run Setup Piper.bat or see README.md.")
+            parser.error(f"Missing Piper voice file: {missing}. Run Start Piper.bat or see README.md.")
         voices[name] = PiperVoice.load(model)
 
     options = "\n".join(
@@ -183,7 +183,7 @@ def main():
             }
             missing = next((name for name in speaker_voices.values() if name not in voices), None)
             if missing is not None:
-                self.send_text(503, f"Missing Piper voice {missing}. Run Setup Piper.bat, then restart Piper.")
+                self.send_text(503, f"Missing Piper voice {missing}. Stop Piper and reopen it with Start Piper.bat.")
                 return
             engines = {speaker: voices[name] for speaker, name in speaker_voices.items()}
             # HTTP/1.0 closes the connection after the final event.
