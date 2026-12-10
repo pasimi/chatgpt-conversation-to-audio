@@ -4,9 +4,17 @@ Turn pasted text into a WAV or a Markdown chat export into a two-voice MP3. Pipe
 
 ## Set up on Windows
 
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
-2. Double-click [Setup Piper.bat](Setup%20Piper.bat). It installs the Python environment and downloads HFC Female and HFC Male from the upstream Piper voice repository.
-3. Double-click [Start Piper.bat](Start%20Piper.bat). Keep the terminal open while using the app and press Ctrl+C to stop it.
+1. Install [Python 3.12 for Windows](https://www.python.org/downloads/windows/) with the `py` launcher.
+2. Open PowerShell in the repository folder and run:
+
+   ```powershell
+   py setup_piper.py
+   & .\.piper-venv\Scripts\python.exe -B piper_app.py --open-browser
+   ```
+
+The first command creates a virtual environment, installs dependencies, and downloads HFC Female and HFC Male from upstream. Run the second command whenever you want to open the app. Keep the terminal open while using it and press Ctrl+C to stop it.
+
+Windows also has double-click launchers for [setup](Setup%20Piper.bat) and [start](Start%20Piper.bat).
 
 Install [FFmpeg](https://ffmpeg.org/download.html) and add it to PATH for conversation MP3s.
 
