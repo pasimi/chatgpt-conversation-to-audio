@@ -4,12 +4,50 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Piper text to speech</title>
+  <script>
+    (() => {
+      const storageKey = "piper-theme";
+      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+      let theme = "system";
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved === "light" || saved === "dark") theme = saved;
+      } catch {
+        // Theme selection still works when browser storage is unavailable.
+      }
+
+      function applyTheme() {
+        document.documentElement.dataset.theme = theme === "system"
+          ? (systemTheme.matches ? "dark" : "light")
+          : theme;
+      }
+
+      applyTheme();
+      systemTheme.addEventListener("change", applyTheme);
+      document.addEventListener("DOMContentLoaded", () => {
+        const selector = document.querySelector("#theme");
+        selector.value = theme;
+        selector.addEventListener("change", () => {
+          theme = selector.value;
+          applyTheme();
+          try {
+            localStorage.setItem(storageKey, theme);
+          } catch {
+            // The current page keeps its selected theme.
+          }
+        });
+      });
+    })();
+  </script>
   <style>
     :root { color-scheme: light; font-family: "Segoe UI", sans-serif; color: #222535; background: #f3f1ec; }
     * { box-sizing: border-box; }
     body { margin: 0; }
     main { width: min(100% - 2rem, 52rem); margin: clamp(2rem, 9vh, 6rem) auto; }
-    h1 { font: 400 clamp(2.4rem, 7vw, 4.25rem)/1 Georgia, serif; letter-spacing: -.045em; margin: 0 0 1.5rem; }
+    .page-header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .75rem 1rem; margin-bottom: 1.5rem; }
+    h1 { font: 400 clamp(2.4rem, 7vw, 4.25rem)/1 Georgia, serif; letter-spacing: -.045em; margin: 0; }
+    .theme-picker { display: flex; align-items: center; gap: .5rem; }
+    .theme-picker select { width: auto; margin: 0; }
     form, .result { background: #fffdfa; border: 1px solid #d9d5cd; border-radius: 1rem; padding: clamp(1rem, 4vw, 2rem); }
     label, output { font-weight: 600; }
     textarea, select, button { font: inherit; }
@@ -40,22 +78,30 @@
     .upload { margin: 0 0 1rem; }
     .upload input { display: block; margin-top: .45rem; max-width: 100%; font: inherit; }
     #conversation-form button { margin-top: 1rem; }
-    @media (prefers-color-scheme: dark) {
-      :root { color-scheme: dark; color: #f1edf7; background: #17151e; }
-      form, .result { background: #211e2b; border-color: #474152; }
-      textarea, select { background: #17151e; border-color: #746b82; }
-      textarea::placeholder { color: #b4aabd; opacity: 1; }
-      input[type="range"] { accent-color: #c4b5fd; }
-      button, .download { background: #c4b5fd; color: #231b3d; }
-      :focus-visible { outline-color: #c4b5fd; }
-      .status[data-error] { color: #ffadb4; }
-    }
+    :root[data-theme="dark"] { --dark-accent: #9dbdff; color-scheme: dark; color: #f1edf7; background: #17151e; }
+    [data-theme="dark"] :is(form, .result) { background: #211e2b; border-color: #474152; }
+    [data-theme="dark"] :is(textarea, select) { background: #17151e; border-color: #746b82; }
+    [data-theme="dark"] textarea::placeholder { color: #b4aabd; opacity: 1; }
+    [data-theme="dark"] :is(input[type="range"], input[type="checkbox"]) { accent-color: var(--dark-accent); }
+    [data-theme="dark"] :is(button, .download) { background: var(--dark-accent); color: #172844; }
+    [data-theme="dark"] :focus-visible { outline-color: var(--dark-accent); }
+    [data-theme="dark"] .status[data-error] { color: #ffadb4; }
     @media (max-width: 32rem) { .settings { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <main>
-    <h1>Piper text to speech</h1>
+    <header class="page-header">
+      <h1>Piper text to speech</h1>
+      <div class="theme-picker">
+        <label for="theme">Theme</label>
+        <select id="theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+    </header>
     <nav class="views" aria-label="Audio mode">
       <button type="button" aria-controls="text-view" aria-pressed="true">Text to audio</button>
       <button type="button" aria-controls="conversation-view" aria-pressed="false">ChatGPT conversation</button>

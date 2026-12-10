@@ -56,8 +56,7 @@ def main():
         f'<option value="{name}">{VOICES[name]} · American English</option>'
         for name in voices
     )
-    page = Path(__file__).with_name("piper.html").read_text(encoding="utf-8")
-    page = page.replace("<!-- VOICE_OPTIONS -->", options).encode("utf-8")
+    page_path = Path(__file__).with_name("piper.html")
     render_lock = Lock()
 
     class Handler(BaseHTTPRequestHandler):
@@ -81,7 +80,14 @@ def main():
             if not self.local_request():
                 self.send_text(403, "Open the page using the local URL printed in the terminal.")
             elif self.path == "/":
-                self.send_body(200, "text/html; charset=utf-8", page)
+                try:
+                    page = page_path.read_text(encoding="utf-8")
+                except (OSError, UnicodeError):
+                    logging.exception("Could not load the Piper page")
+                    self.send_text(500, "Could not load the Piper page. Check piper.html.")
+                    return
+                self.send_body(200, "text/html; charset=utf-8",
+                               page.replace("<!-- VOICE_OPTIONS -->", options).encode("utf-8"))
             else:
                 self.send_text(404, "Page not found.")
 
