@@ -1,25 +1,17 @@
-"""Turn a ChatGPT Exporter Markdown conversation into a two-voice MP3.
-
-Install: python -m pip install --upgrade openai
-Set OPENAI_API_KEY in your environment and ensure ffmpeg is on PATH.
-Run: python conversation_to_audio.py "conversation.md"
-"""
+"""Turn a ChatGPT Exporter Markdown conversation into a two-voice MP3 with Piper."""
 
 import argparse
-import os
+import math
 import re
+import shutil
 import subprocess
 import tempfile
+import wave
 from pathlib import Path
 
-from openai import OpenAI
-
-MODEL = "gpt-4o-mini-tts"
-VOICES = {"you": "echo", "sophie": "shimmer"}
-INSTRUCTIONS = {
-    "you": "Speak naturally, gently, and conversationally.",
-    "sophie": "Speak warmly, softly, and affectionately, with natural, expressive pauses.",
-}
+MODELS = Path(__file__).with_name(".piper-voices")
+VOICES = {"you": "en_US-hfc_male-medium", "sophie": "en_US-hfc_female-medium"}
+PROMPT_FALLBACK = "en_US-amy-medium"
 
 
 def parse_messages(markdown: str):
@@ -65,22 +57,16 @@ def clean_speech(text: str, include_actions: bool = True) -> str:
     return text.strip()
 
 
-def chunks(text: str, limit: int = 3500):
-    """Split before the API's 4096-character maximum, preferring sentence endings."""
-    while len(text) > limit:
-        split = max(text.rfind(mark, 0, limit) for mark in (". ", "! ", "? ", "\n", " "))
-        if split < limit // 3:
-            split = limit
-        else:
-            split += 1
-        yield text[:split].strip()
-        text = text[split:].strip()
-    if text:
-        yield text
+def voice_installed(name: str) -> bool:
+    return all((MODELS / f"{name}{suffix}").is_file() for suffix in (".onnx", ".onnx.json"))
 
 
-def ffmpeg(*args):
-    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)], check=True)
+def ffmpeg(*args, cwd=None):
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)],
+        check=True,
+        cwd=cwd,
+    )
 
 
 def main():
@@ -90,32 +76,48 @@ def main():
     parser.add_argument("--remove-actions", action="store_true", help="Skip *roleplay actions* in speech")
     parser.add_argument("--pause", type=float, default=0.6, help="Seconds between messages")
     args = parser.parse_args()
-    if args.pause < 0:
-        parser.error("--pause must be nonnegative")
-    if not os.environ.get("OPENAI_API_KEY"):
-        parser.error("Set OPENAI_API_KEY first (API billing is separate from ChatGPT).")
-    messages = [(who, clean_speech(text, include_actions=not args.remove_actions)) for who, text in parse_messages(args.transcript.read_text(encoding="utf-8-sig"))]
+    if not math.isfinite(args.pause) or args.pause < 0:
+        parser.error("--pause must be finite and nonnegative")
+    try:
+        transcript = args.transcript.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError) as exc:
+        parser.error(str(exc))
+    messages = [
+        (who, clean_speech(text, include_actions=not args.remove_actions))
+        for who, text in parse_messages(transcript)
+    ]
     messages = [(who, text) for who, text in messages if text]
     if not messages:
         parser.error("No Prompt/Response messages found in this export.")
+    if shutil.which("ffmpeg") is None:
+        parser.error("Install FFmpeg and add it to PATH to create the MP3.")
+    try:
+        from piper_tts import PiperVoice
+    except ModuleNotFoundError as exc:
+        parser.error(f"Missing dependency: {exc.name}. Use the Piper virtual environment shown in README.md.")
+
+    voices = {}
+    for speaker in dict.fromkeys(who for who, _ in messages):
+        name = VOICES[speaker]
+        if speaker == "you" and not voice_installed(name):
+            name = PROMPT_FALLBACK
+        if not voice_installed(name):
+            parser.error(f"Missing Piper voice {name} in {MODELS}. See README.md for Piper setup.")
+        voices[speaker] = PiperVoice.load(MODELS / f"{name}.onnx")
+
     output = args.output or args.transcript.with_suffix(".mp3")
     output.parent.mkdir(parents=True, exist_ok=True)
-    client = OpenAI()
     with tempfile.TemporaryDirectory(prefix="conversation_audio_") as tmp:
         directory = Path(tmp)
         audio_files = []
         for index, (speaker, text) in enumerate(messages, 1):
-            for part, piece in enumerate(chunks(text), 1):
-                mp3 = directory / f"{index:04d}_{part:03d}.mp3"
-                wav = directory / f"{index:04d}_{part:03d}.wav"
-                print(f"Generating message {index}/{len(messages)}, part {part} ({speaker})...", flush=True)
-                with client.audio.speech.with_streaming_response.create(
-                    model=MODEL, voice=VOICES[speaker], input=piece,
-                    instructions=INSTRUCTIONS[speaker], response_format="mp3"
-                ) as response:
-                    response.stream_to_file(mp3)
-                ffmpeg("-i", mp3, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", wav)
-                audio_files.append(wav)
+            raw_audio = directory / "piper.wav"
+            wav = directory / f"{index:04d}.wav"
+            print(f"Generating message {index}/{len(messages)} ({speaker})...", flush=True)
+            with wave.open(str(raw_audio), "wb") as stream:
+                voices[speaker].synthesize_wav(text, stream)
+            ffmpeg("-i", raw_audio, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", wav)
+            audio_files.append(wav)
             if args.pause and index != len(messages):
                 silence = directory / f"pause_{index:04d}.wav"
                 ffmpeg("-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono",
@@ -124,8 +126,8 @@ def main():
         playlist = directory / "playlist.txt"
         # Relative filenames inside our private temporary directory: no shell expansion.
         playlist.write_text("".join(f"file '{p.name}'\n" for p in audio_files), encoding="utf-8")
-        ffmpeg("-f", "concat", "-safe", "0", "-i", playlist,
-               "-c:a", "libmp3lame", "-b:a", "128k", output.resolve())
+        ffmpeg("-f", "concat", "-i", playlist.name,
+               "-c:a", "libmp3lame", "-b:a", "128k", output.resolve(), cwd=directory)
     print(f"Created: {output.resolve()}")
 
 
