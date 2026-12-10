@@ -30,6 +30,16 @@
     .result h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
     audio { display: block; width: 100%; margin-bottom: 1rem; }
     .download { display: inline-block; text-decoration: none; }
+    .views { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+    .views button[aria-pressed="false"] { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
+    .filter { display: flex; gap: .5rem; align-items: center; margin: 0 0 1.25rem; }
+    .guide { margin-bottom: 1.25rem; line-height: 1.55; }
+    .guide h2 { font-size: 1.2rem; margin: 0; }
+    .guide ol { margin: .5rem 0; padding-left: 1.4rem; }
+    .guide a { color: inherit; }
+    .upload { margin: 0 0 1rem; }
+    .upload input { display: block; margin-top: .45rem; max-width: 100%; font: inherit; }
+    #conversation-form button { margin-top: 1rem; }
     @media (prefers-color-scheme: dark) {
       :root { color-scheme: dark; color: #f1edf7; background: #17151e; }
       form, .result { background: #211e2b; border-color: #474152; }
@@ -46,89 +56,198 @@
 <body>
   <main>
     <h1>Piper text to speech</h1>
-    <form id="speech-form">
-      <label for="text">Text to read aloud</label>
-      <textarea id="text" name="text" placeholder="Paste your text here…" maxlength="50000" required></textarea>
-      <div class="settings">
-        <div>
-          <label for="voice">Voice</label>
-          <select id="voice" name="voice">
-            <!-- VOICE_OPTIONS -->
-          </select>
+    <nav class="views" aria-label="Audio mode">
+      <button type="button" aria-controls="text-view" aria-pressed="true">Text to audio</button>
+      <button type="button" aria-controls="conversation-view" aria-pressed="false">ChatGPT conversation</button>
+    </nav>
+    <div id="text-view">
+      <form id="speech-form">
+        <label for="text">Text to read aloud</label>
+        <textarea id="text" name="text" placeholder="Paste your text here…" maxlength="50000" required></textarea>
+        <div class="settings">
+          <div>
+            <label for="voice">Voice</label>
+            <select id="voice" name="voice">
+              <!-- VOICE_OPTIONS -->
+            </select>
+          </div>
+          <div>
+            <label for="speed">Speech speed</label>
+            <output id="speed-value" for="speed">1.0×</output>
+            <input id="speed" name="speed" type="range" min="0.5" max="2" step="0.1" value="1">
+          </div>
         </div>
-        <div>
-          <label for="speed">Speech speed</label>
-          <output id="speed-value" for="speed">1.0×</output>
-          <input id="speed" name="speed" type="range" min="0.5" max="2" step="0.1" value="1">
-        </div>
+        <label class="filter"><input id="filter-markdown" type="checkbox" checked> Filter Markdown</label>
+        <button type="submit">Generate audio</button>
+        <p class="status" id="status" role="status"></p>
+      </form>
+      <section class="result" id="result" aria-labelledby="result-title" hidden>
+        <h2 id="result-title">Generated audio</h2>
+        <audio controls aria-label="Generated speech"></audio>
+        <a class="download" download="piper.wav">Download WAV</a>
+      </section>
+    </div>
+    <div id="conversation-view" hidden>
+      <div class="guide">
+        <h2>Export a conversation</h2>
+        <ol>
+          <li>Install <a href="https://chromewebstore.google.com/detail/chatgpt-exporter-chatgpt/ilmdofdhpnhffldihboadndccenlnfll" target="_blank" rel="noopener noreferrer">ChatGPT Exporter from the Chrome Web Store</a>.</li>
+          <li>Open your ChatGPT conversation in Chrome, select the messages you want, and export them as Markdown.</li>
+          <li>Choose the exported file or paste its Markdown below. Keep the <code>## Prompt:</code> and <code>## Response:</code> headings.</li>
+        </ol>
       </div>
-      <button type="submit">Generate audio</button>
-      <p class="status" id="status" role="status"></p>
-    </form>
-    <section class="result" id="result" aria-labelledby="result-title" hidden>
-      <h2 id="result-title">Generated audio</h2>
-      <audio controls aria-label="Generated speech"></audio>
-      <a class="download" download="piper.wav">Download WAV</a>
-    </section>
+      <form id="conversation-form">
+        <div class="upload">
+          <label for="export-file">Upload a Markdown file</label>
+          <input id="export-file" type="file" accept=".md,.markdown,text/markdown,text/plain">
+        </div>
+        <label for="export-text">Or paste the exported Markdown</label>
+        <textarea id="export-text" placeholder="## Prompt: …" required></textarea>
+        <button type="submit">Generate MP3</button>
+        <p class="status" role="status"></p>
+      </form>
+      <section class="result" aria-labelledby="conversation-result-title" hidden>
+        <h2 id="conversation-result-title">Generated conversation</h2>
+        <audio controls aria-label="Generated conversation"></audio>
+        <a class="download" download="conversation.mp3">Download MP3</a>
+      </section>
+    </div>
   </main>
   <script>
-    const form = document.querySelector("#speech-form");
-    const text = document.querySelector("#text");
     const speed = document.querySelector("#speed");
     const speedValue = document.querySelector("#speed-value");
-    const button = form.querySelector("button");
-    const status = document.querySelector("#status");
-    const result = document.querySelector("#result");
-    const player = result.querySelector("audio");
-    const download = result.querySelector("a");
-    let audioUrl;
+    const exportFile = document.querySelector("#export-file");
+    const exportText = document.querySelector("#export-text");
+    const conversationStatus = document.querySelector("#conversation-form .status");
+    const maxExportBytes = 8 * 1024 * 1024;
 
+    const views = document.querySelectorAll(".views button");
+    for (const view of views) {
+      view.addEventListener("click", () => {
+        for (const tab of views) {
+          const active = tab === view;
+          tab.setAttribute("aria-pressed", String(active));
+          const panel = document.getElementById(tab.getAttribute("aria-controls"));
+          panel.hidden = !active;
+          if (!active) panel.querySelector("audio").pause();
+        }
+      });
+    }
     speed.addEventListener("input", () => {
       speedValue.value = `${Number(speed.value).toFixed(1)}×`;
     });
-    text.addEventListener("input", () => text.setCustomValidity(""));
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (button.disabled) return;
-      if (!text.value.trim()) {
-        text.setCustomValidity("Paste some text to read aloud.");
-        text.reportValidity();
-        return;
-      }
-      const payload = Object.fromEntries(new FormData(form));
-      button.disabled = true;
-      status.removeAttribute("data-error");
-      status.textContent = "Generating audio…";
-      player.pause();
+    exportFile.addEventListener("change", async () => {
+      const file = exportFile.files[0];
+      if (!file) return;
+      exportFile.disabled = true;
       try {
-        const response = await fetch("/synthesize", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        if (!response.ok) throw new Error(await response.text());
-        const nextUrl = URL.createObjectURL(await response.blob());
-        if (audioUrl) URL.revokeObjectURL(audioUrl);
-        audioUrl = nextUrl;
-        player.src = audioUrl;
-        download.href = audioUrl;
-        result.hidden = false;
-        status.textContent = "Audio ready.";
-        try {
-          await player.play();
-        } catch {
-          status.textContent = "Audio ready. Press play to listen.";
-        }
+        if (file.size > maxExportBytes) throw new Error("Choose a Markdown file up to 8 MB.");
+        exportText.value = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+        exportText.setCustomValidity("");
+        conversationStatus.removeAttribute("data-error");
+        conversationStatus.textContent = `Loaded ${file.name}.`;
       } catch (error) {
-        status.setAttribute("data-error", "");
-        status.textContent = error instanceof TypeError
-          ? "Could not reach Piper. Check that the local server is running."
-          : error.message;
+        showError(conversationStatus, error instanceof TypeError
+          ? "Choose a UTF-8 Markdown file."
+          : error.message);
       } finally {
-        button.disabled = false;
+        exportFile.value = "";
+        exportFile.disabled = false;
       }
     });
+
+    function showError(status, message) {
+      status.setAttribute("data-error", "");
+      status.textContent = message;
+    }
+
+    async function post(url, type, body) {
+      const response = await fetch(url, {
+        method: "POST", headers: { "Content-Type": type }, body,
+      });
+      if (!response.ok) throw new Error(await response.text());
+      return response;
+    }
+
+    async function generateConversation(form, status) {
+      const body = new Blob([exportText.value], { type: "text/plain;charset=UTF-8" });
+      if (body.size > maxExportBytes) throw new Error("Provide a Markdown export up to 8 MB.");
+      const response = await post("/conversation", body.type, body);
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      const audio = [];
+      let pending = "";
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) throw new Error("The conversation ended before the MP3 was ready.");
+          const lines = (pending + value).split("\n");
+          pending = lines.pop();
+          for (const line of lines) {
+            const event = JSON.parse(line);
+            if (event.error) throw new Error(event.error);
+            if (event.status) status.textContent = event.status;
+            if (event.audio) audio.push(Uint8Array.from(atob(event.audio), char => char.charCodeAt(0)));
+            if (event.done) return new Blob(audio, { type: "audio/mpeg" });
+          }
+        }
+      } finally {
+        await reader.cancel();
+      }
+    }
+
+    function connectForm(form, generate) {
+      const text = form.querySelector("textarea");
+      const button = form.querySelector("button");
+      const status = form.querySelector(".status");
+      const result = form.nextElementSibling;
+      const player = result.querySelector("audio");
+      const download = result.querySelector("a");
+      let audioUrl;
+      text.addEventListener("input", () => text.setCustomValidity(""));
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (button.disabled) return;
+        if (!text.value.trim()) {
+          text.setCustomValidity("Enter some text to generate audio.");
+          text.reportValidity();
+          return;
+        }
+        button.disabled = true;
+        status.removeAttribute("data-error");
+        status.textContent = "Generating audio…";
+        player.pause();
+        try {
+          const nextUrl = URL.createObjectURL(await generate(form, status));
+          if (audioUrl) URL.revokeObjectURL(audioUrl);
+          audioUrl = nextUrl;
+          player.src = audioUrl;
+          download.href = audioUrl;
+          result.hidden = false;
+          status.textContent = "Audio ready.";
+          if (!form.parentElement.hidden) {
+            try {
+              await player.play();
+            } catch {
+              status.textContent = "Audio ready. Press play to listen.";
+            }
+          }
+        } catch (error) {
+          showError(status, error instanceof TypeError
+            ? "Could not reach Piper. Check that the local server is running."
+            : error.message);
+        } finally {
+          button.disabled = false;
+        }
+      });
+    }
+
+    connectForm(document.querySelector("#speech-form"), async form => {
+      const payload = Object.fromEntries(new FormData(form));
+      payload.filterMarkdown = document.querySelector("#filter-markdown").checked;
+      const response = await post("/synthesize", "application/json", JSON.stringify(payload));
+      return response.blob();
+    });
+    connectForm(document.querySelector("#conversation-form"), generateConversation);
   </script>
 </body>
 </html>

@@ -1,9 +1,11 @@
 """Serve the local Piper text-to-speech page."""
 
 import argparse
+import base64
 import io
 import json
 import logging
+import tempfile
 import wave
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,8 +13,10 @@ from itertools import chain
 from pathlib import Path
 from threading import Lock
 
+from generate import check_ffmpeg, conversation_messages, conversation_voice, render_conversation
 
 MAX_TEXT = 50_000
+MAX_EXPORT_BYTES = 8 * 1024 * 1024
 VOICES = {
     "en_US-hfc_female-medium": "HFC Female",
     "en_US-amy-medium": "Amy",
@@ -85,6 +89,9 @@ def main():
             if not self.local_request():
                 self.send_text(403, "Open the page using the local URL printed in the terminal.")
                 return
+            if self.path == "/conversation":
+                self.synthesize_conversation()
+                return
             if self.path != "/synthesize":
                 self.send_text(404, "Page not found.")
                 return
@@ -101,14 +108,15 @@ def main():
                 text = payload["text"].strip()
                 voice = payload["voice"]
                 speed = float(payload["speed"])
+                filter_markdown = payload.get("filterMarkdown", True)
                 engine = voices[voice]
-                if not text or len(text) > MAX_TEXT or not 0.5 <= speed <= 2:
+                if not text or len(text) > MAX_TEXT or not 0.5 <= speed <= 2 or not isinstance(filter_markdown, bool):
                     raise ValueError
             except (AttributeError, KeyError, TypeError, ValueError):
                 self.send_text(400, "Enter 1 to 50,000 characters and choose a supported voice and speed.")
                 return
 
-            sections = prepare_speech(text)
+            sections = prepare_speech(text) if filter_markdown else [(False, text)]
             if not sections:
                 self.send_text(422, "Piper found no spoken text after cleaning the Markdown.")
                 return
@@ -145,6 +153,62 @@ def main():
                     self.send_text(500, "Piper could not generate audio. See the terminal for details.")
                     return
             self.send_body(200, "audio/wav", wav)
+
+        def synthesize_conversation(self):
+            if self.headers.get_content_type() != "text/plain":
+                self.send_text(415, "Expected a Markdown export as plain text.")
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= MAX_EXPORT_BYTES:
+                    self.send_text(413, "Provide a Markdown export up to 8 MB.")
+                    return
+                transcript = self.rfile.read(length).decode("utf-8-sig")
+                messages = conversation_messages(transcript)
+            except UnicodeError:
+                self.send_text(400, "Save or paste the Markdown export as UTF-8 text.")
+                return
+            except ValueError as exc:
+                self.send_text(400, str(exc))
+                return
+            try:
+                check_ffmpeg()
+            except ValueError as exc:
+                self.send_text(503, str(exc))
+                return
+
+            engines = {
+                speaker: voices[conversation_voice(speaker, voices.__contains__)]
+                for speaker in dict.fromkeys(who for who, _ in messages)
+            }
+            # HTTP/1.0 closes the connection after the final event.
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+
+            def send_event(**event):
+                self.wfile.write((json.dumps(event) + "\n").encode("utf-8"))
+
+            def report(index, total, speaker):
+                send_event(status=f"Generating message {index} of {total}…")
+
+            try:
+                send_event(status="Waiting for Piper…")
+                with tempfile.TemporaryDirectory(prefix="piper_export_") as directory:
+                    output = Path(directory) / "conversation.mp3"
+                    with render_lock:
+                        render_conversation(messages, engines, output, progress=report)
+                    with output.open("rb") as audio:
+                        while chunk := audio.read(48 * 1024):
+                            send_event(audio=base64.b64encode(chunk).decode("ascii"))
+                send_event(done=True)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                return
+            except Exception:
+                logging.exception("Conversation synthesis failed")
+                send_event(error="Piper could not generate the conversation audio. See the terminal for details.")
 
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"

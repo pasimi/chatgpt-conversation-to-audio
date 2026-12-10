@@ -69,6 +69,54 @@ def ffmpeg(*args, cwd=None):
     )
 
 
+def conversation_messages(transcript, include_actions=True):
+    messages = [
+        (who, clean_speech(text, include_actions=include_actions))
+        for who, text in parse_messages(transcript)
+    ]
+    messages = [(who, text) for who, text in messages if text]
+    if not messages:
+        raise ValueError("No spoken messages found. Keep the ## Prompt: and ## Response: headings from the export.")
+    return messages
+
+
+def conversation_voice(speaker, available):
+    name = VOICES[speaker]
+    if speaker == "you" and not available(name):
+        return PROMPT_FALLBACK
+    return name
+
+
+def check_ffmpeg():
+    if shutil.which("ffmpeg") is None:
+        raise ValueError("Install FFmpeg and add it to PATH to create the MP3.")
+
+
+def render_conversation(messages, voices, output, pause=0.6, progress=None):
+    with tempfile.TemporaryDirectory(prefix="conversation_audio_") as tmp:
+        directory = Path(tmp)
+        audio_files = []
+        for index, (speaker, text) in enumerate(messages, 1):
+            raw_audio = directory / "piper.wav"
+            wav = directory / f"{index:04d}.wav"
+            if progress is not None:
+                progress(index, len(messages), speaker)
+            with wave.open(str(raw_audio), "wb") as stream:
+                voices[speaker].synthesize_wav(text, stream)
+            ffmpeg("-i", raw_audio, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", wav)
+            audio_files.append(wav)
+            if pause and index != len(messages):
+                silence = directory / f"pause_{index:04d}.wav"
+                ffmpeg("-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono",
+                       "-t", str(pause), "-c:a", "pcm_s16le", silence)
+                audio_files.append(silence)
+        playlist = directory / "playlist.txt"
+        # Relative filenames inside our private temporary directory: no shell expansion.
+        playlist.write_text("".join(f"file '{p.name}'\n" for p in audio_files), encoding="utf-8")
+        ffmpeg("-f", "concat", "-i", playlist.name,
+               "-c:a", "libmp3lame", "-b:a", "128k", output.resolve(), cwd=directory)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("transcript", type=Path)
@@ -80,54 +128,28 @@ def main():
         parser.error("--pause must be finite and nonnegative")
     try:
         transcript = args.transcript.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeError) as exc:
-        parser.error(str(exc))
-    messages = [
-        (who, clean_speech(text, include_actions=not args.remove_actions))
-        for who, text in parse_messages(transcript)
-    ]
-    messages = [(who, text) for who, text in messages if text]
-    if not messages:
-        parser.error("No Prompt/Response messages found in this export.")
-    if shutil.which("ffmpeg") is None:
-        parser.error("Install FFmpeg and add it to PATH to create the MP3.")
-    try:
+        messages = conversation_messages(transcript, include_actions=not args.remove_actions)
+        check_ffmpeg()
         from piper_tts import PiperVoice
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     except ModuleNotFoundError as exc:
         parser.error(f"Missing dependency: {exc.name}. Use the Piper virtual environment shown in README.md.")
 
     voices = {}
     for speaker in dict.fromkeys(who for who, _ in messages):
-        name = VOICES[speaker]
-        if speaker == "you" and not voice_installed(name):
-            name = PROMPT_FALLBACK
+        name = conversation_voice(speaker, voice_installed)
         if not voice_installed(name):
             parser.error(f"Missing Piper voice {name} in {MODELS}. See README.md for Piper setup.")
         voices[speaker] = PiperVoice.load(MODELS / f"{name}.onnx")
 
     output = args.output or args.transcript.with_suffix(".mp3")
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="conversation_audio_") as tmp:
-        directory = Path(tmp)
-        audio_files = []
-        for index, (speaker, text) in enumerate(messages, 1):
-            raw_audio = directory / "piper.wav"
-            wav = directory / f"{index:04d}.wav"
-            print(f"Generating message {index}/{len(messages)} ({speaker})...", flush=True)
-            with wave.open(str(raw_audio), "wb") as stream:
-                voices[speaker].synthesize_wav(text, stream)
-            ffmpeg("-i", raw_audio, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", wav)
-            audio_files.append(wav)
-            if args.pause and index != len(messages):
-                silence = directory / f"pause_{index:04d}.wav"
-                ffmpeg("-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono",
-                       "-t", str(args.pause), "-c:a", "pcm_s16le", silence)
-                audio_files.append(silence)
-        playlist = directory / "playlist.txt"
-        # Relative filenames inside our private temporary directory: no shell expansion.
-        playlist.write_text("".join(f"file '{p.name}'\n" for p in audio_files), encoding="utf-8")
-        ffmpeg("-f", "concat", "-i", playlist.name,
-               "-c:a", "libmp3lame", "-b:a", "128k", output.resolve(), cwd=directory)
+
+    def report(index, total, speaker):
+        print(f"Generating message {index}/{total} ({speaker})...", flush=True)
+
+    render_conversation(messages, voices, output, pause=args.pause, progress=report)
     print(f"Created: {output.resolve()}")
 
 

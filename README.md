@@ -4,7 +4,7 @@
 
 Double-click [Start Piper.bat](Start%20Piper.bat) to open the local page in your default browser. Paste English text, choose HFC Female (the default), Amy, or HFC Male if installed, set a speech speed, then select **Generate audio** to play or download a WAV. Piper generates speech on your CPU using the downloaded voice models. Keep the launcher window open and press Ctrl+C to stop it.
 
-You can paste Markdown directly. Piper reads headings, list items, table cells, and link labels as text. It inserts 0.6 seconds of silence before each spoken heading. It skips formatting markers, web addresses, and emojis.
+**Filter Markdown** is on by default. With filtering on, Piper reads headings, list items, table cells, and link labels as text. It inserts 0.6 seconds of silence before each spoken heading and skips formatting markers, web addresses, and emojis. Turn filtering off to pass the pasted text directly to Piper.
 
 On a fresh checkout, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these one-time setup commands from this folder in PowerShell.
 
@@ -22,6 +22,10 @@ If Piper is already set up, run this command from the project folder and restart
 ```
 
 ## Convert an exported ChatGPT conversation
+
+In the local page, open **ChatGPT conversation** for the export guide and Chrome extension link. Choose a UTF-8 Markdown file or paste the exported Markdown, then select **Generate MP3**. The page shows progress by message and offers playback and download when the MP3 is ready. This mode requires FFmpeg on your PATH and accepts exports up to 8 MB.
+
+### Command-line workflow
 
 A small Python script that turns an exported ChatGPT conversation into one MP3 using local Piper voices. It reads your prompts in HFC Male (or Amy if HFC Male is unavailable) and Sophie's replies in HFC Female, with a short pause between messages.
 
