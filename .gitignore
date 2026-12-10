@@ -1,3 +1,13 @@
 /.kokoro-gpu/
 /.piper-venv/
 /.piper-voices/
+/.venv/
+__pycache__/
+.env
+.env.*
+/local/
+/conversation.md
+*.onnx
+*.onnx.json
+*.wav
+*.mp3

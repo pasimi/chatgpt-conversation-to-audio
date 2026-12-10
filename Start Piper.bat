@@ -3,7 +3,7 @@ setlocal
 set "PIPER_PYTHON=%~dp0.piper-venv\Scripts\python.exe"
 
 if not exist "%PIPER_PYTHON%" (
-    echo Piper's Python environment was not found. See README.md for setup.
+    echo Piper's Python environment was not found. Run Setup Piper.bat first.
     pause
     exit /b 1
 )

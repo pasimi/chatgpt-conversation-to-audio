@@ -22,7 +22,7 @@ VOICES = {
     "en_US-amy-medium": "Amy",
     "en_US-hfc_male-medium": "HFC Male",
 }
-OPTIONAL_VOICE = "en_US-hfc_male-medium"
+OPTIONAL_VOICES = {"en_US-amy-medium", "en_US-hfc_male-medium"}
 
 
 def main():
@@ -47,9 +47,9 @@ def main():
             None,
         )
         if missing is not None:
-            if name == OPTIONAL_VOICE:
+            if name in OPTIONAL_VOICES:
                 continue
-            parser.error(f"Missing Piper voice file: {missing}. See README.md for setup.")
+            parser.error(f"Missing Piper voice file: {missing}. Run Setup Piper.bat or see README.md.")
         voices[name] = PiperVoice.load(model)
 
     options = "\n".join(
@@ -177,10 +177,15 @@ def main():
                 self.send_text(503, str(exc))
                 return
 
-            engines = {
-                speaker: voices[conversation_voice(speaker, voices.__contains__)]
+            speaker_voices = {
+                speaker: conversation_voice(speaker, voices.__contains__)
                 for speaker in dict.fromkeys(who for who, _ in messages)
             }
+            missing = next((name for name in speaker_voices.values() if name not in voices), None)
+            if missing is not None:
+                self.send_text(503, f"Missing Piper voice {missing}. Run Setup Piper.bat, then restart Piper.")
+                return
+            engines = {speaker: voices[name] for speaker, name in speaker_voices.items()}
             # HTTP/1.0 closes the connection after the final event.
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")

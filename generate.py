@@ -10,7 +10,7 @@ import wave
 from pathlib import Path
 
 MODELS = Path(__file__).with_name(".piper-voices")
-VOICES = {"you": "en_US-hfc_male-medium", "sophie": "en_US-hfc_female-medium"}
+VOICES = {"prompt": "en_US-hfc_male-medium", "response": "en_US-hfc_female-medium"}
 PROMPT_FALLBACK = "en_US-amy-medium"
 
 
@@ -24,7 +24,7 @@ def parse_messages(markdown: str):
         # Remove footer on the final message if present.
         block = re.split(r"(?m)^---\s*$", block, maxsplit=1)[0]
         block = re.sub(r"^\s*\d{2}/\d{2}/\d{4},\s*\d{2}:\d{2}:\d{2}\s*", "", block, count=1)
-        speaker = "you" if match.group(1) == "Prompt" else "sophie"
+        speaker = match.group(1).lower()
         yield speaker, block.strip()
 
 
@@ -82,7 +82,7 @@ def conversation_messages(transcript, include_actions=True):
 
 def conversation_voice(speaker, available):
     name = VOICES[speaker]
-    if speaker == "you" and not available(name):
+    if speaker == "prompt" and available(PROMPT_FALLBACK) and not available(name):
         return PROMPT_FALLBACK
     return name
 

@@ -1,68 +1,37 @@
-# ChatGPT conversation to audio
+# Local Piper Text-to-Speech
 
-## Read pasted text with Piper
+Turn pasted text into a WAV or a Markdown chat export into a two-voice MP3. Piper runs on your computer and the browser connects only to the local app. Generation works offline after setup and needs no API key.
 
-Double-click [Start Piper.bat](Start%20Piper.bat) to open the local page in your default browser. Paste English text, choose HFC Female (the default), Amy, or HFC Male if installed, set a speech speed, then select **Generate audio** to play or download a WAV. Piper generates speech on your CPU using the downloaded voice models. Keep the launcher window open and press Ctrl+C to stop it.
+## Set up on Windows
 
-**Filter Markdown** is on by default. With filtering on, Piper reads headings, list items, table cells, and link labels as text. It inserts 0.6 seconds of silence before each spoken heading and skips formatting markers, web addresses, and emojis. Turn filtering off to pass the pasted text directly to Piper.
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
+2. Double-click [Setup Piper.bat](Setup%20Piper.bat). It installs the Python environment and downloads HFC Female and HFC Male from the upstream Piper voice repository.
+3. Double-click [Start Piper.bat](Start%20Piper.bat). Keep the terminal open while using the app and press Ctrl+C to stop it.
 
-On a fresh checkout, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these one-time setup commands from this folder in PowerShell.
+Install [FFmpeg](https://ffmpeg.org/download.html) and add it to PATH for conversation MP3s.
 
-```powershell
-uv venv --python 3.12 .piper-venv
-uv pip install --python .piper-venv/Scripts/python.exe -r piper-requirements.txt
-New-Item -ItemType Directory -Force .piper-voices
-& .\.piper-venv\Scripts\python.exe -B -m piper_tts.download_voices --data-dir .piper-voices en_US-hfc_female-medium en_US-amy-medium en_US-hfc_male-medium
-```
+## Use the app
 
-If Piper is already set up, run this command from the project folder and restart the launcher to add HFC Male.
+- **Text to audio** opens by default. Paste text, choose a voice and speed, and select **Generate audio**. Play the result or download a WAV. Leave **Filter Markdown** on to strip formatting, links' URLs, and emoji while retaining readable text and pauses before headings.
+- **ChatGPT conversation** includes a link to [ChatGPT Exporter](https://chromewebstore.google.com/detail/chatgpt-exporter-chatgpt/ilmdofdhpnhffldihboadndccenlnfll). Export as Markdown, then upload or paste it. Keep the `## Prompt:` and `## Response:` headings. Select **Generate MP3** to hear prompts in HFC Male and responses in HFC Female. Amy is an optional prompt fallback.
 
-```powershell
-& .\.piper-venv\Scripts\python.exe -B -m piper_tts.download_voices --data-dir .piper-voices en_US-hfc_male-medium
-```
-
-## Convert an exported ChatGPT conversation
-
-In the local page, open **ChatGPT conversation** for the export guide and Chrome extension link. Choose a UTF-8 Markdown file or paste the exported Markdown, then select **Generate MP3**. The page shows progress by message and offers playback and download when the MP3 is ready. This mode requires FFmpeg on your PATH and accepts exports up to 8 MB.
-
-### Command-line workflow
-
-A small Python script that turns an exported ChatGPT conversation into one MP3 using local Piper voices. It reads your prompts in HFC Male (or Amy if HFC Male is unavailable) and Sophie's replies in HFC Female, with a short pause between messages.
-
-### 1. Export the chat as Markdown
-
-Open the conversation in Chrome, select the messages you want to hear, and choose **Markdown** in the export menu. [Get ChatGPT Exporter from the Chrome Web Store](https://chromewebstore.google.com/detail/chatgpt-exporter-chatgpt/ilmdofdhpnhffldihboadndccenlnfll).
-
-Save the export as `conversation.md` in this folder, or use the full path to the downloaded file in the command below. The script looks for these exact headings on their own lines.
-
-```markdown
-## Prompt:
-Can you tell me a short story?
-
-## Response:
-Once upon a time, a little cat found a sunbeam.
-```
-
-### 2. Set up Piper and FFmpeg
-
-Use the Piper setup above to install the virtual environment and voice models. Install FFmpeg and add it to your PATH. Verify that PowerShell can find it.
+To convert an export from PowerShell, run the following from the repository root. The MP3 is saved beside the source by default. Use `--output` to change its path, `--pause` to set the gap in seconds, or `--remove-actions` to skip single-asterisk actions.
 
 ```powershell
-ffmpeg -version
+& .\.piper-venv\Scripts\python.exe generate.py "C:\path\to\conversation.md"
 ```
 
-Piper generates speech on your computer and FFmpeg joins it into an MP3. Both steps run locally.
-
-### 3. Generate the MP3
+To add Amy to the voice selector, download it and restart the app.
 
 ```powershell
-& .\.piper-venv\Scripts\python.exe generate.py "conversation.md"
+& .\.piper-venv\Scripts\python.exe -m piper_tts.download_voices --data-dir .piper-voices en_US-amy-medium
 ```
 
-This creates `conversation.mp3` next to the Markdown file. By default, the script reads single-asterisk actions like `*purrs*` aloud and pauses for 0.6 seconds between messages.
+## Licensing
 
-```powershell
-& .\.piper-venv\Scripts\python.exe generate.py "conversation.md" --output "chat.mp3" --remove-actions --pause 1
-```
+This repository contains no voice weights. Setup downloads models directly from upstream into the ignored `.piper-voices` folder. Treat the engine and each voice as separate components when checking terms for your intended use.
+The source code in this repository does not currently have a separate license.
 
-This example saves to `chat.mp3`, skips single-asterisk actions, and pauses for one second between messages. If the script reports that it found no messages, open the export in a text editor and check for the `## Prompt:` and `## Response:` headings shown above.
+- [Piper engine](https://github.com/OHF-Voice/piper1-gpl) is distributed under GPL-3.0.
+- [HFC Female](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/hfc_female/medium/MODEL_CARD) and [HFC Male](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/hfc_male/medium/MODEL_CARD) list [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) for their training dataset. The cards also identify the Lessac training base. See the [Piper voice licensing guidance](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md) for how to evaluate the terms.
+- [Amy](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/amy/medium/MODEL_CARD) has separate dataset terms. Piper's guidance identifies its recordings as having no documented license.
