@@ -2,6 +2,8 @@
 
 Turn pasted text into a WAV or a Markdown chat export into a two-voice MP3. Piper runs on your computer and the browser connects only to the local app. Generation works offline after setup and needs no API key.
 
+![Piper’s Text to audio tab in Light mode](docs/media/piper-text-to-audio.png)
+
 ## Set up on Windows
 
 1. Install [Python 3.12 for Windows](https://www.python.org/downloads/windows/) with the `py` launcher.
